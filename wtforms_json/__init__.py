@@ -29,7 +29,7 @@ from wtforms.fields import (
     FormField,
     StringField
 )
-from wtforms.validators import DataRequired, Optional
+from wtforms.validators import DataRequired, Optional, StopValidation
 
 __version__ = '0.3.4'
 
@@ -174,6 +174,18 @@ def monkey_patch_field_process(func):
     Monkey patches Field.process method to better understand missing values.
     """
     def process(self, formdata, data=_unset_value, **kwargs):
+        if isinstance(self, StringField) and not isinstance(self, FileField):
+            value = formdata.get(self.name) if isinstance(formdata, MultiDict) else None
+            self._invalid_json_string = (
+                value is not None and not isinstance(value, six.string_types)
+            )
+            if self._invalid_json_string:
+                self.is_missing = False
+                self.raw_data = formdata.getlist(self.name)
+                self.data = None
+                self.process_errors = []
+                return
+
         call_original_func = True
         if not isinstance(self, FormField):
 
@@ -273,7 +285,16 @@ def monkey_patch_process_formdata(func):
     return process_formdata
 
 
+def check_string_type(pre_validate):
+    def validate(self, form):
+        if getattr(self, '_invalid_json_string', False):
+            raise StopValidation(self.gettext('Expected a JSON string.'))
+        return pre_validate(self, form)
+    return validate
+
+
 def init():
+    StringField.pre_validate = check_string_type(StringField.pre_validate)
     Form.is_missing = is_missing
     FieldList.is_missing = field_list_is_missing
     Form.from_json = from_json

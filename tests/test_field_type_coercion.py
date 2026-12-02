@@ -88,3 +88,18 @@ class TestSelectMultipleField(object):
         form = FooForm.from_json(data)
         assert form.validate()
         assert form.items.data
+
+
+@mark.parametrize('value', [123, 0, False, {}, [], ['text'], [None]])
+def test_json_string_type_errors(value):
+    from wtforms.validators import DataRequired, Length, Optional
+
+    class TextForm(Form):
+        message = StringField(validators=[DataRequired(), Length(min=1)])
+        detail = StringField(validators=[Optional(), Length(max=10)],
+                             filters=[lambda text: text.strip()])
+
+    form = TextForm.from_json({'message': value, 'detail': value})
+    assert not form.validate()
+    assert form.errors == {'message': ['Expected a JSON string.'],
+                           'detail': ['Expected a JSON string.']}
